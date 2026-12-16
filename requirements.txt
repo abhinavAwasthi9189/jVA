@@ -1,0 +1,3 @@
+# Phase 1 dependencies
+# openai - official client for any OpenAI-compatible API (used to talk to velona.in)
+openai==3.73.0

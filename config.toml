@@ -1,0 +1,38 @@
+# Jarvis configuration. Everything tunable lives here; nothing is hardcoded in code.
+
+[llm]
+base_url   = "https://velona.in/v1"
+model      = "deepseek/deepseek-v4.1-flash"
+max_steps  = 8      # agent loop cap before Jarvis gives up
+timeout    = 30     # seconds to wait for a reply from the model
+output_limit = 4000 # keep only the last N chars of command output sent back to the model
+
+[search]
+# The model Jarvis calls when the brain asks to look something up on the web.
+# Cheaper alternative with no per-search fee: "perplexity/sonar".
+model        = "perplexity/sonar-pro-search"
+enabled      = true    # set false to forbid web search entirely
+result_limit = 4000    # keep only the first N chars of web results fed back to the model
+
+[executor]
+command_timeout = 30  # seconds before a running command is killed
+
+[permission]
+# Seconds to wait for a yes/no answer. 0 = wait forever (typed CLI).
+# The voice/UI phases will run with 20.
+timeout = 0
+approve = ["yes", "yeah", "y", "go ahead", "do it", "okay", "ok", "sure"]
+deny    = ["no", "n", "cancel", "stop", "don't", "dont"]
+# Read-only commands that run WITHOUT asking. Everything else asks first.
+# Redirection, pipes-to-files, $(...) and chained commands fall back to asking.
+auto_run = ["ls", "cat", "head", "tail", "grep", "find", "wc", "pwd", "date", "which",
+            "whoami", "uname", "df", "free", "git", "xdg-open", "kde-open", "dolphin",
+            "firefox"]
+
+[session]
+# Plain string matching, never the LLM.
+exit_phrases = ["bye bye", "ba-bye", "exit"]
+
+[safety]
+# Extra regex patterns appended to the built-in hard block list in safety.py.
+extra_blocked = []
