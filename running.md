@@ -86,6 +86,12 @@ Type `exit` (or `bye bye`) to quit.
 - **Search cost:** `[search] model` defaults to `perplexity/sonar-pro-search`
   (~₹4–5 per search, including a ₹1.76 per-search fee). Set it to `perplexity/sonar`
   for a cheaper option, or `enabled = false` to turn search off entirely.
+  `[search] max_per_request` caps how many searches one request may use (default 2).
+- **Context window:** `[llm] context_messages` caps how much history is sent to the model
+  (default 12). The system prompt and your original request are always kept; older steps
+  are dropped. The full history stays in memory, so only what we send is limited.
+- **When to search:** decided by the rules in `prompts/system.md`, not by code. The prompt
+  also carries today's date, so "latest"/"newest" questions search the correct year.
 - `permission.timeout = 0` means "wait forever", which is right for typing. The voice/UI
   phases will set it to 20 seconds.
 - GUI launchers (`xdg-open`, `dolphin`, `firefox`, …) are started in the background so

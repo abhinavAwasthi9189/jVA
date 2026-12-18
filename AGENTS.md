@@ -170,8 +170,8 @@ jarvis/
 | `requirements.txt` | Pinned deps (currently just `openai`) | — | — |
 | `running.md` | How to run and test; Phase 1 checklist | — | — |
 | `main_cli.py` | Phase 1 entry point: read a typed request, loop, handle exit phrases | `main` | `config.py`, `brain.py` |
-| `jarvis/config.py` | Loads `config.toml` + `VELONA_API_KEY` + prompt into one `Config` | `load_config`, `Config` | reads files/env |
-| `jarvis/brain.py` | LLM call, JSON contract parsing (`say`/`command`/`search`/`done`), the agent loop | `Agent.run`, `Agent._reply`, `Agent._search`, `parse_reply` | `openai`, `safety.py`, `permission.py`, `executor.py` |
+| `jarvis/config.py` | Loads `config.toml` + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
+| `jarvis/brain.py` | LLM call, JSON contract parsing (`say`/`command`/`search`/`done`), context window, the agent loop | `Agent.run`, `Agent._reply`, `Agent._call`, `Agent._window`, `Agent._search`, `parse_reply` | `openai`, `safety.py`, `permission.py`, `executor.py` |
 | `jarvis/safety.py` | Hard block list; refuses dangerous commands even if approved | `check_command`, `RULES` | called by `brain.py` |
 | `jarvis/permission.py` | Classifies a command as read-only (auto) or risky (ask), then asks with typed yes/no in Phase 1 | `Permission.classify`, `Permission.ask`, `Permission.show_auto`, `Permission._interpret` | called by `brain.py` |
 | `jarvis/executor.py` | Runs one approved command with a timeout; launches GUI apps detached | `run`, `format_result`, `_is_detached` | called by `brain.py` |

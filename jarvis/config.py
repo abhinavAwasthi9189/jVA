@@ -3,6 +3,7 @@
 import os
 import tomllib
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 # The project root is the folder that contains the `jarvis` package.
@@ -21,6 +22,7 @@ class Config:
     max_steps: int
     llm_timeout: int
     output_limit: int
+    context_messages: int
     command_timeout: int
     permission_timeout: int
     approve_words: list
@@ -29,6 +31,7 @@ class Config:
     search_enabled: bool
     search_model: str
     search_result_limit: int
+    search_max_per_request: int
     exit_phrases: list
     extra_blocked: list
     system_prompt: str
@@ -48,7 +51,13 @@ def load_config(path=None):
         )
 
     llm = data["llm"]
-    prompt = DEFAULT_PROMPT_PATH.read_text().replace("{home}", str(Path.home()))
+    # Fill the prompt's placeholders: the user's home dir and today's date. The model
+    # has no clock, so without the date it anchors searches to its training year.
+    prompt = (
+        DEFAULT_PROMPT_PATH.read_text()
+        .replace("{home}", str(Path.home()))
+        .replace("{date}", date.today().isoformat())
+    )
 
     return Config(
         base_url=llm["base_url"],
@@ -57,6 +66,7 @@ def load_config(path=None):
         max_steps=llm["max_steps"],
         llm_timeout=llm["timeout"],
         output_limit=llm["output_limit"],
+        context_messages=llm["context_messages"],
         command_timeout=data["executor"]["command_timeout"],
         permission_timeout=data["permission"]["timeout"],
         approve_words=data["permission"]["approve"],
@@ -65,6 +75,7 @@ def load_config(path=None):
         search_enabled=data["search"]["enabled"],
         search_model=data["search"]["model"],
         search_result_limit=data["search"]["result_limit"],
+        search_max_per_request=data["search"]["max_per_request"],
         exit_phrases=data["session"]["exit_phrases"],
         extra_blocked=data["safety"]["extra_blocked"],
         system_prompt=prompt,

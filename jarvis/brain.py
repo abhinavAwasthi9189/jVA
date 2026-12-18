@@ -40,6 +40,7 @@ class Agent:
             {"role": "system", "content": self.cfg.system_prompt},
             {"role": "user", "content": request},
         ]
+        searches_left = self.cfg.search_max_per_request
 
         for _step in range(self.cfg.max_steps):
             reply = self._reply(messages)
@@ -52,10 +53,15 @@ class Agent:
 
             if reply["search"] is not None:
                 # Looking something up needs no command and no permission.
-                messages.append({
-                    "role": "user",
-                    "content": self._search(reply["search"]),
-                })
+                if searches_left > 0:
+                    searches_left -= 1
+                    result = self._search(reply["search"])
+                else:
+                    result = (
+                        "The search budget for this request is used up. "
+                        "Answer now with the information you already have, or finish."
+                    )
+                messages.append({"role": "user", "content": result})
                 continue
 
             command = reply["command"]
@@ -105,9 +111,23 @@ class Agent:
 
     def _call(self, messages):
         response = self.client.chat.completions.create(
-            model=self.cfg.model, messages=messages, timeout=self.cfg.llm_timeout,
+            model=self.cfg.model,
+            messages=self._window(messages),
+            timeout=self.cfg.llm_timeout,
         )
         return response.choices[0].message.content
+
+    def _window(self, messages):
+        """Trim what we send: the system prompt, the original request, and the last N messages.
+
+        The full history stays in memory; only the slice sent to the model is capped, so a
+        long session does not grow without bound.
+        """
+        limit = max(1, self.cfg.context_messages)
+        # messages[0] is the system prompt, messages[1] the user's original request.
+        if len(messages) <= limit + 2:
+            return messages
+        return messages[:2] + messages[-limit:]
 
     def _search(self, query):
         """Call the search model and return the text to feed back to the brain."""
