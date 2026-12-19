@@ -34,6 +34,11 @@ class Config:
     search_max_per_request: int
     exit_phrases: list
     extra_blocked: list
+    tts_enabled: bool
+    tts_voice: str
+    tts_player: str
+    tts_length_scale: float
+    tts_volume: float
     system_prompt: str
 
 
@@ -59,6 +64,13 @@ def load_config(path=None):
         .replace("{date}", date.today().isoformat())
     )
 
+    tts = data["tts"]
+    # Resolve the voice path against the project root, so the same config works
+    # no matter which folder Jarvis is started from.
+    voice = Path(tts["voice"])
+    if not voice.is_absolute():
+        voice = ROOT / voice
+
     return Config(
         base_url=llm["base_url"],
         model=llm["model"],
@@ -78,5 +90,10 @@ def load_config(path=None):
         search_max_per_request=data["search"]["max_per_request"],
         exit_phrases=data["session"]["exit_phrases"],
         extra_blocked=data["safety"]["extra_blocked"],
+        tts_enabled=tts["enabled"],
+        tts_voice=str(voice),
+        tts_player=tts["player"],
+        tts_length_scale=tts["length_scale"],
+        tts_volume=tts["volume"],
         system_prompt=prompt,
     )

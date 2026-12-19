@@ -1,12 +1,14 @@
-"""Phase 1 entry point: type a request, Jarvis plans and runs commands (no voice/GUI)."""
+"""Phase 1-2 entry point: type a request, Jarvis plans, runs commands and speaks (no GUI)."""
 
 from jarvis.brain import Agent
 from jarvis.config import load_config
+from jarvis.tts import Speaker
 
 
 def main():
     cfg = load_config()
-    agent = Agent(cfg)
+    speaker = Speaker(cfg)
+    agent = Agent(cfg, speak=speaker.say)
 
     print("Jarvis (text mode). Type a request, or 'exit' to quit.\n")
     while True:

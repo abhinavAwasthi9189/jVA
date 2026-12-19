@@ -35,6 +35,17 @@ auto_run = ["ls", "cat", "head", "tail", "grep", "find", "wc", "pwd", "date", "w
 # Plain string matching, never the LLM.
 exit_phrases = ["bye bye", "ba-bye", "exit"]
 
+[tts]
+# Offline speech with Piper. `enabled = false` turns voice off (text only).
+enabled = true
+# Voice model, relative to this project folder. Download it once with:
+#   .venv/bin/python -m piper.download_voices --download-dir models en_GB-alan-medium
+voice = "models/en_GB-alan-medium.onnx"
+# Which player sends the WAV to PipeWire. `paplay` or `aplay` also work.
+player = "pw-play"
+length_scale = 1.0   # speech speed: >1 slower, <1 faster
+volume = 1.0         # loudness, 0.0 - 1.0
+
 [safety]
 # Extra regex patterns appended to the built-in hard block list in safety.py.
 extra_blocked = []

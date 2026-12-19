@@ -1,3 +1,8 @@
 # Phase 1 dependencies
 # openai - official client for any OpenAI-compatible API (used to talk to velona.in)
 openai==3.73.0
+
+# Phase 2 dependencies
+# piper-tts - offline text-to-speech; speaks the `say` field locally, no network.
+#   Installs `onnxruntime` (runs the voice model) and `numpy` (audio buffers) too.
+piper-tts==1.9.2
