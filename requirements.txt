@@ -6,3 +6,10 @@ openai==3.73.0
 # piper-tts - offline text-to-speech; speaks the `say` field locally, no network.
 #   Installs `onnxruntime` (runs the voice model) and `numpy` (audio buffers) too.
 piper-tts==1.9.2
+
+# Phase 3 dependencies
+# sounddevice - microphone capture through PortAudio/PipeWire (numpy arrays of samples).
+sounddevice==0.5.6
+# faster-whisper - offline speech recognition (Whisper on CPU via ctranslate2); also
+#   brings the silero voice-activity detector that decides when you started/stopped.
+faster-whisper==1.2.1

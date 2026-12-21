@@ -167,15 +167,17 @@ jarvis/
 |------|---------|---------------|----------|
 | `config.toml` | All tunables: base URL, models, search, step cap, timeouts, approve/deny words, auto-run list, exit phrases, extra blocks | — | read by `config.py` |
 | `prompts/system.md` | System prompt sent to the model: JSON contract, Fedora/KDE, launchers | — | read by `config.py` |
-| `requirements.txt` | Pinned deps (`openai`, `piper-tts`) | — | — |
-| `running.md` | How to run and test; Phases 1–2 checklists | — | — |
-| `main_cli.py` | Phases 1–2 entry point: read a typed request, build the speaker, loop, handle exit phrases | `main` | `config.py`, `brain.py`, `tts.py` |
-| `jarvis/config.py` | Loads `config.toml` (llm, search, permission, tts) + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
+| `requirements.txt` | Pinned deps (`openai`, `piper-tts`, `sounddevice`, `faster-whisper`) | — | — |
+| `running.md` | How to run and test; Phases 1–3 checklists and mic notes | — | — |
+| `main_cli.py` | Phases 1–3 entry point: read a request by voice or typing, loop, handle exit phrases | `main` | `config.py`, `brain.py`, `tts.py`, `audio.py`, `stt.py` |
+| `jarvis/config.py` | Loads `config.toml` (llm, search, permission, tts, stt) + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
 | `jarvis/brain.py` | LLM call, JSON contract parsing (`say`/`command`/`search`/`done`), context window, the agent loop | `Agent.run`, `Agent._reply`, `Agent._call`, `Agent._window`, `Agent._search`, `parse_reply` | `openai`, `safety.py`, `permission.py`, `executor.py` |
 | `jarvis/safety.py` | Hard block list; refuses dangerous commands even if approved | `check_command`, `RULES` | called by `brain.py` |
 | `jarvis/permission.py` | Classifies a command as read-only (auto) or risky (ask), then asks with typed yes/no in Phase 1 | `Permission.classify`, `Permission.ask`, `Permission.show_auto`, `Permission._interpret` | called by `brain.py` |
 | `jarvis/executor.py` | Runs one approved command with a timeout; launches GUI apps detached | `run`, `format_result`, `_is_detached` | called by `brain.py` |
-| `jarvis/tts.py` | Offline Piper speech: prints the line, synthesizes it, plays via PipeWire; mic-mute hooks stubbed | `Speaker.say`, `Speaker._speak`, `Speaker._load_voice` | `piper_tts`, `pw-play`, called by `main_cli.py` |
+| `jarvis/tts.py` | Offline Piper speech: prints the line, synthesizes it, plays via PipeWire; mute hooks | `Speaker.say`, `Speaker._speak`, `Speaker._load_voice` | `piper_tts`, `pw-play`, called by `main_cli.py` |
+| `jarvis/audio.py` | Mic capture: one 16 kHz stream, pins input volume, high-passes each block, queue + mute | `Mic.open/close/mute/unmute/flush/read`, `HighPass`, `_pin_volume`, `_pactl` | `sounddevice`, `pactl`, read by `stt.py`/`main_cli.py` |
+| `jarvis/stt.py` | Offline speech-to-text: silero VAD finds start/stop, faster-whisper writes the words | `Transcriber.text`, `Listener.hear`, `Listener._record_until_silence`, `Listener._speech_prob` | `faster_whisper`, `vad`, `audio.py`, called by `main_cli.py` |
 | `jarvis/__init__.py` | Marks the package (empty) | — | — |
 
 ## 10. Rules

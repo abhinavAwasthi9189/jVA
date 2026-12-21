@@ -6,6 +6,10 @@ asks before the risky ones, and can look things up on the web.
 Phase 2 adds offline speech with Piper: every reply is printed **and** spoken out
 loud. Still no microphone and no GUI.
 
+Phase 3 adds offline listening with faster-whisper: you press Enter, speak, and Jarvis
+writes down what it heard. Yes/no answers can be spoken too. The dialog and the wake
+word still come later.
+
 ## One-time setup
 
 ```bash
@@ -75,6 +79,46 @@ Type `exit` (or `bye bye`) to quit.
 - **No command at all:** web searches (the `search` field). They cost money, so the model
   is told to use them only when it needs current information.
 
+## Speaking to it (Phase 3)
+
+```bash
+.venv/bin/python main_cli.py
+```
+
+Voice mode starts automatically. At the `You:` prompt, **press Enter, then speak**, and
+pause when you are done — half a second of quiet ends your turn:
+
+```
+You: (press Enter, then speak) open my downloads folder
+You: open my downloads folder
+Jarvis: Listing the files in your Downloads folder.  ...
+```
+
+When Jarvis asks permission for a risky command, it does **not** wait for Enter: answer
+"yes" or "no" out loud, or click/type it, within `[stt] listen_timeout` seconds. A silent
+answer counts as "no". Say "bye bye" or "exit" to leave.
+
+Everything runs on your machine: the wake word, speech recognition and speech all stay
+local, and only the *text* of your request goes to the LLM.
+
+### Why the microphone settings matter
+
+Two `[stt]` settings exist because of this laptop's built-in mic, and they are not
+optional cosmetics — without them Whisper hears invented sentences instead of you:
+
+- `input_volume = 35` — the codec switches on an extra **+10 dB "Internal Mic Boost"**
+  above roughly 45% volume. That boost clips the recording *inside the chip*, before any
+  software can help, and a clipped recording transcribes as nonsense. Jarvis pins the
+  PipeWire source to this value while the mic is open and puts your old value back when
+  the session ends, so other apps are not left quiet.
+- `highpass_hz = 120` — the mic picks up a very loud rumble below ~100 Hz from the
+  chassis. It eats the recording's headroom and makes the voice detector think you are
+  always talking. Jarvis filters it out of every block.
+
+If you ever move Jarvis to a different machine and the transcripts get worse, these are
+the first two knobs to try: raise `input_volume` while the transcript stays clean, and
+lower `highpass_hz` if the ends of words are being cut off.
+
 ## Test checklist (Phase 1)
 
 - [ ] **Read-only path** — "list the files in my downloads folder" runs an `ls` with no prompt.
@@ -101,6 +145,25 @@ Type `exit` (or `bye bye`) to quit.
       and keeps working in text only, instead of crashing.
 - [ ] **No sound device** — playback failure prints `[tts] Could not play audio …` once and
       turns speech off for the rest of the session.
+
+## Test checklist (Phase 3 — listening)
+
+- [ ] **Push-to-talk** — press Enter, say "list the files in my downloads folder"; the
+      `You:` line shows what Whisper heard and the request runs.
+- [ ] **End of speech** — stop talking for ~0.8 s and Jarvis finishes the turn by itself
+      (no extra Enter).
+- [ ] **Voice yes** — a changing request (e.g. "create a folder called demo") asks
+      permission; answering "yes" out loud runs it.
+- [ ] **Voice no** — the same request answered with "no" is not run.
+- [ ] **Silent answer** — stay quiet: after `listen_timeout` seconds the command is
+      treated as denied, not run.
+- [ ] **Exit by voice** — say "bye bye"; Jarvis says goodbye and the session ends.
+- [ ] **Does not hear itself** — while Jarvis is speaking, its own voice is never
+      transcribed as your next request.
+- [ ] **Gain restored** — after Jarvis exits, your microphone volume is back to the value
+      it had before you started (check with `pactl get-source-volume @DEFAULT_SOURCE@`).
+- [ ] **No mic at all** — temporarily set `[stt] enabled = false` (or unplug the mic);
+      Jarvis warns once and falls back to typing instead of crashing.
 
 ## Notes / gotchas
 
@@ -133,6 +196,22 @@ Type `exit` (or `bye bye`) to quit.
     Jarvis prints a one-line warning and carries on in text only.
   - Other Piper voices (e.g. `en_US-lessac-medium`) work too — download one the same way and
     point `[tts] voice` at it.
-  - `jarvis/tts.py` calls the `on_speak_start` / `on_speak_end` hooks around playback: the
-    place where Phase 3 will mute the microphone so Jarvis doesn't transcribe itself. They
-    are no-ops today.
+  - `jarvis/tts.py` calls the `on_speak_start` / `on_speak_end` hooks around playback.
+    Phase 3 points them at the microphone's mute/unmute, so Jarvis never transcribes its
+    own voice.
+- **Listening (Phase 3):** `jarvis/audio.py` opens one capture stream and hands out
+  32 ms blocks; `jarvis/stt.py` decides when you started and stopped with the silero
+  voice detector and writes down the result with faster-whisper.
+  - Whisper and the VAD both assume 16 kHz. `[stt] samplerate` must stay 16000; Jarvis
+    refuses to start listening otherwise, because the words would come out wrong.
+  - `push_to_talk = false` makes Jarvis start recording as soon as you speak, with no
+    Enter — useful once you trust it, and it is what spoken yes/no answers always use.
+  - `silence_ms` is how long a pause ends your turn (raise it if Jarvis cuts you off
+    mid-sentence). `max_seconds` stops one very long utterance.
+  - `vad_threshold` is the voice-detector's confidence bar (0–1). Raise it if background
+    noise is being mistaken for speech; lower it if quiet speech is missed.
+  - Faster/lighter model: set `[stt] model = "tiny"`. More accurate: `"small"`. The model
+    is downloaded once, on first run, and then cached.
+  - There is a known incompatibility between the installed `av` version and
+    faster-whisper 1.2.1's *file* decoding. Jarvis never hits it: it always hands Whisper
+    a numpy array of samples, never a filename.

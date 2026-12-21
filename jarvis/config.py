@@ -39,6 +39,19 @@ class Config:
     tts_player: str
     tts_length_scale: float
     tts_volume: float
+    stt_enabled: bool
+    stt_model: str
+    stt_device: str
+    stt_compute_type: str
+    stt_language: str
+    stt_push_to_talk: bool
+    stt_silence_ms: int
+    stt_max_seconds: int
+    stt_listen_timeout: int
+    stt_vad_threshold: float
+    stt_samplerate: int
+    stt_input_volume: int
+    stt_highpass_hz: int
     system_prompt: str
 
 
@@ -71,6 +84,8 @@ def load_config(path=None):
     if not voice.is_absolute():
         voice = ROOT / voice
 
+    stt = data["stt"]
+
     return Config(
         base_url=llm["base_url"],
         model=llm["model"],
@@ -95,5 +110,18 @@ def load_config(path=None):
         tts_player=tts["player"],
         tts_length_scale=tts["length_scale"],
         tts_volume=tts["volume"],
+        stt_enabled=stt["enabled"],
+        stt_model=stt["model"],
+        stt_device=stt["device"],
+        stt_compute_type=stt["compute_type"],
+        stt_language=stt["language"],
+        stt_push_to_talk=stt["push_to_talk"],
+        stt_silence_ms=stt["silence_ms"],
+        stt_max_seconds=stt["max_seconds"],
+        stt_listen_timeout=stt["listen_timeout"],
+        stt_vad_threshold=stt["vad_threshold"],
+        stt_samplerate=stt["samplerate"],
+        stt_input_volume=stt["input_volume"],
+        stt_highpass_hz=stt["highpass_hz"],
         system_prompt=prompt,
     )

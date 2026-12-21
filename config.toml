@@ -20,8 +20,9 @@ max_per_request = 2    # cap searches for one request, so a confused model can't
 command_timeout = 30  # seconds before a running command is killed
 
 [permission]
-# Seconds to wait for a yes/no answer. 0 = wait forever (typed CLI).
-# The voice/UI phases will run with 20.
+# Seconds to wait for a typed yes/no answer. 0 = wait forever.
+# Voice answers are timed by [stt] listen_timeout instead (the listener returns None,
+# which counts as a denial), so this stays 0 for the CLI.
 timeout = 0
 approve = ["yes", "yeah", "y", "go ahead", "do it", "okay", "ok", "sure"]
 deny    = ["no", "n", "cancel", "stop", "don't", "dont"]
@@ -45,6 +46,29 @@ voice = "models/en_GB-alan-medium.onnx"
 player = "pw-play"
 length_scale = 1.0   # speech speed: >1 slower, <1 faster
 volume = 1.0         # loudness, 0.0 - 1.0
+
+[stt]
+# Offline speech recognition with faster-whisper (Whisper runs on your CPU).
+# enabled = false goes back to typing, which is handy when debugging.
+enabled = true
+model = "base"          # tiny / base / small / medium / large-v3 (bigger = slower, better)
+device = "cpu"          # "cuda" if you have an NVIDIA GPU
+compute_type = "int8"   # fastest on CPU; use "float16" with device = "cuda"
+language = "en"
+push_to_talk = true     # true: press Enter, then speak. false: just start speaking.
+silence_ms = 800        # how much quiet means "I have finished talking"
+max_seconds = 15        # longest single utterance we will record
+listen_timeout = 20     # give up if no speech starts within this many seconds
+vad_threshold = 0.5     # silero VAD speech probability that counts as speech
+samplerate = 16000      # must stay 16000: this is what Whisper and the VAD expect
+# Input gain, as a percentage of the PipeWire source volume. Keep it at or below
+# the point where this laptop's codec switches "Internal Mic Boost" on (about
+# 45%): past that the recording clips and Whisper hears nonsense instead of you.
+input_volume = 35
+# High-pass corner in Hz, applied to every recorded block. The built-in mic has a
+# very loud rumble below ~100 Hz that eats the headroom and fools the VAD into
+# thinking you are always talking.
+highpass_hz = 120
 
 [safety]
 # Extra regex patterns appended to the built-in hard block list in safety.py.
