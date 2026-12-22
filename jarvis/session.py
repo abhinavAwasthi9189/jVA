@@ -1,0 +1,122 @@
+"""One Jarvis session: greet, listen, think, act, exit.
+
+The session does not know whether it is talking to a terminal or a window. Everything
+it shows or asks goes through a small `ui` object (TerminalUI in main_cli.py, DialogUI
+in jarvis/ui.py). Keeping the logic here means the Phase 4 dialog reuses it unchanged,
+and the session can still run without any UI (a plain TerminalUI).
+
+The `ui` object must provide:
+    notice(text)             a one-off line (warnings, "loading ...")
+    status(text)             the live state: listening / thinking / speaking
+    say(text)                a line Jarvis says
+    command(command, auto)   a command about to run (auto = read-only, no prompt)
+    ask_request(listen)      get one request; returns text or None
+    ask_answer(prompt, listen)  get a yes/no answer; returns text or None
+    finished()               the session is over
+`listen` is a zero-arg callable that records one utterance and returns text or None;
+it is None when there is no microphone (then the ui falls back to typing).
+"""
+
+from .audio import Mic
+from .brain import Agent
+from .permission import Permission
+from .stt import Listener
+from .tts import Speaker
+
+# What Jarvis says when a session starts (used after the wake word in Phase 5).
+GREETING = "Yes?"
+
+
+class Session:
+    def __init__(self, cfg, ui, greet=None):
+        self.cfg = cfg
+        self.ui = ui
+        self.greet = greet
+        self.speaker = Speaker(cfg)
+        self.mic = None
+        self.listener = None
+        self._stopping = False
+        self._open_mic()
+
+        if self.listener is not None:
+            # Jarvis must not hear itself: mute the mic for exactly as long as it speaks.
+            self.speaker.on_speak_start = self.mic.mute
+            self.speaker.on_speak_end = self.mic.unmute
+
+        permission = Permission(
+            cfg.approve_words,
+            cfg.deny_words,
+            auto_run=cfg.auto_run,
+            timeout=cfg.permission_timeout,
+            input_fn=self._hear_answer,
+            on_command=ui.command,          # the ui shows the command, not permission.py
+        )
+        self.agent = Agent(cfg, speak=self._say, permission=permission)
+
+    def run(self):
+        """Greet, then handle requests until the user says goodbye (or interrupts)."""
+        try:
+            if self.greet:
+                self._say(self.greet)
+            while not self._stopping:
+                request = self._hear_request()
+                if self._stopping or request is None or not request.strip():
+                    continue
+                if any(phrase in request.lower() for phrase in self.cfg.exit_phrases):
+                    self._say("Bye!")
+                    break
+                self.agent.run(request)
+        except (EOFError, KeyboardInterrupt):
+            pass
+        finally:
+            if self.mic is not None:
+                self.mic.close()
+            self.ui.finished()
+
+    def stop(self):
+        """End the session now: release the mic (restoring the input gain) and stop.
+
+        Called from the UI thread when the window is closed, so it does the one cleanup
+        that must not be skipped: giving the microphone's volume back.
+        """
+        self._stopping = True
+        if self.mic is not None:
+            self.mic.close()
+            self.mic = None
+
+    # --- internals ---
+
+    def _open_mic(self):
+        """Open the microphone and load the speech model, or fall back to typing."""
+        if not self.cfg.stt_enabled:
+            return
+        try:
+            self.ui.notice("[stt] Loading the speech model ...")
+            self.mic = Mic(self.cfg)
+            self.mic.open()
+            self.listener = Listener(self.cfg, self.mic)
+        except Exception as exc:               # no mic, bad model, no sound server
+            self.ui.notice(f"[stt] Voice input unavailable ({type(exc).__name__}: {exc}); "
+                           "you can type instead.")
+            self.mic = self.listener = None
+
+    def _say(self, text):
+        """Print + speak a line (Speaker) and show it in the ui (dialog)."""
+        self.speaker.say(text)
+        self.ui.say(text)
+
+    def _listen_once(self):
+        """Record one utterance. The ui waits for Enter; this just records until silence."""
+        if self.listener is None:
+            return None
+        return self.listener.hear(push_to_talk=False, timeout=self.cfg.stt_listen_timeout)
+
+    def _hear_request(self):
+        self.ui.status("listening")
+        return self.ui.ask_request(self._listen_once if self.listener else None)
+
+    def _hear_answer(self, prompt):
+        """Yes/no for one command. Used by Permission as its input_fn."""
+        self.ui.status("waiting for your answer")
+        self._say("Okay?")
+        return self.ui.ask_answer(prompt, self._listen_once if self.listener else None)

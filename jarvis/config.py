@@ -52,6 +52,10 @@ class Config:
     stt_samplerate: int
     stt_input_volume: int
     stt_highpass_hz: int
+    ui_width: int
+    ui_height: int
+    ui_margin: int
+    ui_vertical: str
     system_prompt: str
 
 
@@ -85,6 +89,7 @@ def load_config(path=None):
         voice = ROOT / voice
 
     stt = data["stt"]
+    ui = data["ui"]
 
     return Config(
         base_url=llm["base_url"],
@@ -123,5 +128,9 @@ def load_config(path=None):
         stt_samplerate=stt["samplerate"],
         stt_input_volume=stt["input_volume"],
         stt_highpass_hz=stt["highpass_hz"],
+        ui_width=ui["width"],
+        ui_height=ui["height"],
+        ui_margin=ui["margin"],
+        ui_vertical=ui["vertical"],
         system_prompt=prompt,
     )

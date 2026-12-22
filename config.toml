@@ -36,6 +36,13 @@ auto_run = ["ls", "cat", "head", "tail", "grep", "find", "wc", "pwd", "date", "w
 # Plain string matching, never the LLM.
 exit_phrases = ["bye bye", "ba-bye", "exit"]
 
+[ui]
+# Phase 4 dialog: a small always-on-top window on the right edge of the screen.
+width = 360            # pixels
+height = 420           # pixels; the transcript scrolls if it is longer
+margin = 24            # pixels from the screen edge
+vertical = "center"    # "center" or "top"
+
 [tts]
 # Offline speech with Piper. `enabled = false` turns voice off (text only).
 enabled = true

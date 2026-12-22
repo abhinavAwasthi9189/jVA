@@ -35,12 +35,16 @@ FIND_DANGEROUS = {
 
 
 class Permission:
-    def __init__(self, approve, deny, auto_run=(), timeout=0, input_fn=input):
+    def __init__(self, approve, deny, auto_run=(), timeout=0, input_fn=input,
+                 on_command=None):
         self.approve = {w.lower() for w in approve}
         self.deny = {w.lower() for w in deny}
         self.auto_run = set(auto_run)
         self.timeout = timeout
         self._input = input_fn
+        # How a command is shown before it runs. The default prints it for the terminal;
+        # the Phase 4 dialog passes a callback that puts it in the window instead.
+        self._on_command = on_command or self._print_command
 
     def classify(self, command):
         """Return "auto" if the command is read-only, otherwise "ask"."""
@@ -55,12 +59,12 @@ class Permission:
         return "auto"
 
     def show_auto(self, command):
-        """Print a read-only command we are running without asking."""
-        print(f"\nCommand: {command}  (read-only, running without asking)")
+        """Show a read-only command we are running without asking."""
+        self._on_command(command, True)
 
     def ask(self, command):
         """Show `command` and return True if the user approves it."""
-        print(f"\nCommand: {command}")
+        self._on_command(command, False)
         for prompt in ("Run it? [y/n] ", "Please answer yes or no. [y/n] "):
             answer = self._read(prompt)
             if answer is not None:
@@ -69,6 +73,13 @@ class Permission:
         return False
 
     # --- internals ---
+
+    def _print_command(self, command, auto):
+        """Default display: write the command to the terminal."""
+        if auto:
+            print(f"\nCommand: {command}  (read-only, running without asking)")
+        else:
+            print(f"\nCommand: {command}")
 
     def _segment_is_safe(self, segment):
         tokens = segment.split()

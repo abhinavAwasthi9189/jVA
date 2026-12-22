@@ -13,3 +13,7 @@ sounddevice==0.5.6
 # faster-whisper - offline speech recognition (Whisper on CPU via ctranslate2); also
 #   brings the silero voice-activity detector that decides when you started/stopped.
 faster-whisper==1.2.1
+
+# Phase 4 dependencies
+# PySide6 - the Qt bindings for the dialog window (official Qt for Python).
+PySide6==6.12.1

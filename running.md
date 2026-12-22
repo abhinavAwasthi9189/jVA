@@ -10,6 +10,9 @@ Phase 3 adds offline listening with faster-whisper: you press Enter, speak, and 
 writes down what it heard. Yes/no answers can be spoken too. The dialog and the wake
 word still come later.
 
+Phase 4 adds the dialog: the same session, shown in a small always-on-top window on the
+right edge instead of the terminal. The wake word still comes in Phase 5.
+
 ## One-time setup
 
 ```bash
@@ -119,6 +122,36 @@ If you ever move Jarvis to a different machine and the transcripts get worse, th
 the first two knobs to try: raise `input_volume` while the transcript stays clean, and
 lower `highpass_hz` if the ends of words are being cut off.
 
+## The dialog (Phase 4)
+
+```bash
+.venv/bin/python main_cli.py --gui
+```
+
+A small dark window appears on the right edge, vertically centred, and says "Yes?". It
+shows what you said, Jarvis's reply, any pending command, and a status line
+(listening / thinking / speaking / waiting for your answer). The plain command (no
+`--gui`) is unchanged: everything still works in the terminal.
+
+- **To ask something:** click the window once (so it has the keyboard) and press
+  **Enter**, then speak. A **Talk** button does the same thing if the window will not take
+  the keyboard — on Wayland a window often cannot grab focus by itself.
+- **To allow a command:** say "yes"/"no", or click the **Yes**/**No** buttons. No answer
+  within `[stt] listen_timeout` seconds counts as "no".
+- **To finish:** say "bye bye" (or `exit`). The window closes and the session ends.
+- **No microphone:** the window shows a text box instead; type and press Enter.
+
+`[ui]` in `config.toml` sets the window's `width`, `height`, `margin` (from the screen
+edge) and `vertical` (`"center"` or `"top"`).
+
+### Staying on top (KDE / Wayland)
+
+Approach 1 from `AGENTS.md` §7 is in use: a frameless window with Qt's
+`WindowStaysOnTopHint`. If the window does **not** stay above other windows, tell me and
+we move to approach 2 — a KWin window rule (keep-above + fixed position), which is the
+reliable route on Wayland. That would add a small setup script; I would not add it unless
+the hint turns out not to be enough.
+
 ## Test checklist (Phase 1)
 
 - [ ] **Read-only path** — "list the files in my downloads folder" runs an `ls` with no prompt.
@@ -164,6 +197,27 @@ lower `highpass_hz` if the ends of words are being cut off.
       it had before you started (check with `pactl get-source-volume @DEFAULT_SOURCE@`).
 - [ ] **No mic at all** — temporarily set `[stt] enabled = false` (or unplug the mic);
       Jarvis warns once and falls back to typing instead of crashing.
+
+## Test checklist (Phase 4 — dialog)
+
+- [ ] **Window shows** — `main_cli.py --gui` opens the dark window on the right edge,
+      vertically centred, and says "Yes?".
+- [ ] **Stays on top** — click another window; the dialog stays above it. (If not, that is
+      the Wayland limitation — say so and we add the KWin rule.)
+- [ ] **Shows the conversation** — your request and Jarvis's reply both appear in the
+      window, and the status line changes (listening → thinking → speaking).
+- [ ] **Read-only command** — "list my downloads" shows the command with "(read-only)"
+      and runs with no buttons.
+- [ ] **Button yes** — "create a folder called demo" shows the command with Yes/No; click
+      **Yes** and it runs.
+- [ ] **Button no** — the same request, click **No**; the command is not run.
+- [ ] **Voice answer** — the same request, answer "yes"/"no" out loud instead of clicking.
+- [ ] **Silent answer** — the same request, stay quiet: after `listen_timeout` seconds it
+      is treated as denied.
+- [ ] **Talk button** — clicking **Talk** (or pressing Enter) starts listening.
+- [ ] **Closes on exit** — say "bye bye"; the window closes and the process ends.
+- [ ] **No mic** — set `[stt] enabled = false`; the window shows a text box and typed
+      requests still work.
 
 ## Notes / gotchas
 
@@ -215,3 +269,12 @@ lower `highpass_hz` if the ends of words are being cut off.
   - There is a known incompatibility between the installed `av` version and
     faster-whisper 1.2.1's *file* decoding. Jarvis never hits it: it always hands Whisper
     a numpy array of samples, never a filename.
+- **Dialog (Phase 4):** the session logic lives in `jarvis/session.py` and knows nothing
+  about windows; `jarvis/ui.py` is the PySide6 front end and `TerminalUI` in `main_cli.py`
+  is the terminal one. Both drive the same `Session`.
+  - The session runs in a worker thread and Qt runs the window on the main thread, so the
+    two talk over Qt signals (widgets may only be touched from the main thread).
+  - The yes/no wait reuses `[stt] listen_timeout` (20 s) as its timeout; a spoken answer
+    and a button click race, and whichever arrives first wins.
+  - Always-on-top uses Qt's `WindowStaysOnTopHint` (approach 1 of `AGENTS.md` §7). If
+    Wayland ignores it, the fallback is a KWin window rule — not added yet.
