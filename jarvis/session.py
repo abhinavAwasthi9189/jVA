@@ -17,6 +17,8 @@ The `ui` object must provide:
 it is None when there is no microphone (then the ui falls back to typing).
 """
 
+import random
+
 from .audio import Mic
 from .brain import Agent
 from .permission import Permission
@@ -60,10 +62,16 @@ class Session:
                 self._say(self.greet)
             while not self._stopping:
                 request = self._hear_request()
-                if self._stopping or request is None or not request.strip():
+                if self._stopping:
+                    break
+                if request is None:
+                    # Nothing said for the whole idle window: end quietly (AGENTS.md 4.5).
+                    self.ui.notice("[session] no speech - closing.")
+                    break
+                if not request.strip():
                     continue
                 if any(phrase in request.lower() for phrase in self.cfg.exit_phrases):
-                    self._say("Bye!")
+                    self._say(random.choice(self.cfg.goodbyes))
                     break
                 self.agent.run(request)
         except (EOFError, KeyboardInterrupt):
@@ -105,18 +113,30 @@ class Session:
         self.speaker.say(text)
         self.ui.say(text)
 
-    def _listen_once(self):
-        """Record one utterance. The ui waits for Enter; this just records until silence."""
+    def _listen_once(self, timeout):
+        """Record one utterance, or None if no speech starts within `timeout` seconds.
+
+        There is no Enter key here: the microphone is already open, so after Jarvis
+        stops speaking we simply start listening (the VAD decides when you finish).
+        """
         if self.listener is None:
             return None
-        return self.listener.hear(push_to_talk=False, timeout=self.cfg.stt_listen_timeout)
+        return self.listener.hear(push_to_talk=False, timeout=timeout)
 
     def _hear_request(self):
+        """Listen for one request. A long silence means the user has walked away."""
         self.ui.status("listening")
-        return self.ui.ask_request(self._listen_once if self.listener else None)
+        listen = self._listen_arg(self.cfg.stt_idle_timeout)
+        return self.ui.ask_request(listen)
 
     def _hear_answer(self, prompt):
         """Yes/no for one command. Used by Permission as its input_fn."""
         self.ui.status("waiting for your answer")
         self._say("Okay?")
-        return self.ui.ask_answer(prompt, self._listen_once if self.listener else None)
+        return self.ui.ask_answer(prompt, self._listen_arg(self.cfg.stt_listen_timeout))
+
+    def _listen_arg(self, timeout):
+        """The callable a ui uses to record one utterance, or None when there is no mic."""
+        if self.listener is None:
+            return None
+        return lambda: self._listen_once(timeout)

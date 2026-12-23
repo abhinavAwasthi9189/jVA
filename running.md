@@ -13,6 +13,9 @@ word still come later.
 Phase 4 adds the dialog: the same session, shown in a small always-on-top window on the
 right edge instead of the terminal. The wake word still comes in Phase 5.
 
+Phase 5 adds the wake word: a tiny always-on daemon listens only for "jarvis", then
+hands the microphone to a session and goes back to listening when it ends.
+
 ## One-time setup
 
 ```bash
@@ -99,7 +102,7 @@ Jarvis: Listing the files in your Downloads folder.  ...
 
 When Jarvis asks permission for a risky command, it does **not** wait for Enter: answer
 "yes" or "no" out loud, or click/type it, within `[stt] listen_timeout` seconds. A silent
-answer counts as "no". Say "bye bye" or "exit" to leave.
+answer counts as "no". Say "bye bye", "let's wrap it up" or "exit" to leave.
 
 Everything runs on your machine: the wake word, speech recognition and speech all stay
 local, and only the *text* of your request goes to the LLM.
@@ -133,12 +136,15 @@ shows what you said, Jarvis's reply, any pending command, and a status line
 (listening / thinking / speaking / waiting for your answer). The plain command (no
 `--gui`) is unchanged: everything still works in the terminal.
 
-- **To ask something:** click the window once (so it has the keyboard) and press
-  **Enter**, then speak. A **Talk** button does the same thing if the window will not take
-  the keyboard — on Wayland a window often cannot grab focus by itself.
+- **To ask something:** just speak. When the session starts, and again after every reply,
+  it listens on its own; pause when you are done and half a second of quiet ends your
+  turn. There is nothing to press.
+- **Idle:** say nothing for `[stt] idle_timeout` seconds (default 30) and the session
+  ends quietly, so the wake daemon can take the microphone back.
 - **To allow a command:** say "yes"/"no", or click the **Yes**/**No** buttons. No answer
   within `[stt] listen_timeout` seconds counts as "no".
-- **To finish:** say "bye bye" (or `exit`). The window closes and the session ends.
+- **To finish:** say "bye bye", "let's wrap it up", or `exit`. The window closes and the
+  session ends with a random butler's farewell (`[session] goodbyes`).
 - **No microphone:** the window shows a text box instead; type and press Enter.
 
 `[ui]` in `config.toml` sets the window's `width`, `height`, `margin` (from the screen
@@ -151,6 +157,69 @@ Approach 1 from `AGENTS.md` §7 is in use: a frameless window with Qt's
 we move to approach 2 — a KWin window rule (keep-above + fixed position), which is the
 reliable route on Wayland. That would add a small setup script; I would not add it unless
 the hint turns out not to be enough.
+
+## The wake word (Phase 5)
+
+First download the Vosk model once (40 MB; `models/` is git-ignored, so a fresh clone
+needs this again):
+
+```bash
+curl -L -o models/vosk.zip \
+  https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+unzip -d models models/vosk.zip && rm models/vosk.zip
+```
+
+Run the daemon by hand to try it:
+
+```bash
+.venv/bin/python main_daemon.py
+```
+
+It prints `[wake] Listening for jarvis ...` and waits. Say **"jarvis"** (or "hello
+jarvis", "hey jarvis" — it matches anywhere). It releases the microphone, opens the
+Phase 4 dialog, and waits. Talk to it as usual; when the session ends ("bye bye"), the
+window closes, the daemon takes the microphone back and listens again. `Ctrl+C` stops
+the daemon.
+
+`[wake]` in `config.toml` holds the tunables:
+
+- `aliases` — the words that start a session. `["jarvis"]` to begin with; add
+  mishearings as you notice them (e.g. `"jar vis"`, `"service"`).
+- `cooldown` — seconds ignored after a session, so the tail of a "bye bye" cannot
+  immediately start a new one.
+- `model` — the Vosk model folder (relative to the project).
+- `enabled` — `false` disables the daemon without uninstalling anything.
+
+### Run it at login (systemd --user)
+
+The daemon reads `VELONA_API_KEY` when it starts, but a `systemd --user` service does
+**not** inherit your bash environment, so the key goes in a private file first:
+
+```bash
+printf 'VELONA_API_KEY=%s\n' "$VELONA_API_KEY" > ~/.config/jarvis.env
+chmod 600 ~/.config/jarvis.env
+```
+
+Then install and start the service (it is the `jarvis.service` file in this folder):
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp jarvis.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now jarvis.service
+```
+
+- **Check it:** `systemctl --user status jarvis.service` and
+  `journalctl --user -u jarvis.service -f` (the live log).
+- **Stop it for now:** `systemctl --user stop jarvis.service`.
+- **Remove it:** `systemctl --user disable --now jarvis.service` and delete
+  `~/.config/systemd/user/jarvis.service`.
+
+The unit starts with `graphical-session.target` (your KDE login) and restarts on failure.
+It needs `WAYLAND_DISPLAY` to open the dialog; your user session already exports it
+(check with `systemctl --user show-environment | grep WAYLAND`). If the dialog ever
+fails to appear under the service but works when you run `main_daemon.py` by hand, that
+is the environment — tell me.
 
 ## Test checklist (Phase 1)
 
@@ -218,6 +287,24 @@ the hint turns out not to be enough.
 - [ ] **Closes on exit** — say "bye bye"; the window closes and the process ends.
 - [ ] **No mic** — set `[stt] enabled = false`; the window shows a text box and typed
       requests still work.
+
+## Test checklist (Phase 5 — wake word)
+
+- [ ] **Starts and listens** — `main_daemon.py` prints `[wake] Listening for jarvis ...`
+      and stays running (no error about the model).
+- [ ] **Wakes on the word** — say "jarvis"; the daemon starts a session and the dialog
+      appears.
+- [ ] **Also wakes in a phrase** — "hello jarvis" and "hey jarvis" both work.
+- [ ] **Mic hand-off** — while the session is open, the daemon is not also recording
+      (only one process holds the mic), and the session can hear you.
+- [ ] **Resumes after a session** — say "bye bye"; the dialog closes and the daemon goes
+      back to listening (the log shows "Session ended - listening again").
+- [ ] **No double-trigger** — the tail of your "bye bye" does not immediately start a new
+      session (that is `[wake] cooldown`).
+- [ ] **Starts at login** — after the service is enabled and you log out and back in,
+      `systemctl --user status jarvis.service` shows it running.
+- [ ] **Restarts on crash** — `pkill -f main_daemon.py`; systemd brings it back within a
+      few seconds.
 
 ## Notes / gotchas
 

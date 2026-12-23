@@ -33,6 +33,7 @@ class Config:
     search_result_limit: int
     search_max_per_request: int
     exit_phrases: list
+    goodbyes: list
     extra_blocked: list
     tts_enabled: bool
     tts_voice: str
@@ -48,6 +49,7 @@ class Config:
     stt_silence_ms: int
     stt_max_seconds: int
     stt_listen_timeout: int
+    stt_idle_timeout: int
     stt_vad_threshold: float
     stt_samplerate: int
     stt_input_volume: int
@@ -56,6 +58,10 @@ class Config:
     ui_height: int
     ui_margin: int
     ui_vertical: str
+    wake_enabled: bool
+    wake_model: str
+    wake_aliases: list
+    wake_cooldown: float
     system_prompt: str
 
 
@@ -90,6 +96,11 @@ def load_config(path=None):
 
     stt = data["stt"]
     ui = data["ui"]
+    wake = data["wake"]
+    # Resolve the wake model against the project root, like the Piper voice above.
+    wake_model = Path(wake["model"])
+    if not wake_model.is_absolute():
+        wake_model = ROOT / wake_model
 
     return Config(
         base_url=llm["base_url"],
@@ -109,6 +120,7 @@ def load_config(path=None):
         search_result_limit=data["search"]["result_limit"],
         search_max_per_request=data["search"]["max_per_request"],
         exit_phrases=data["session"]["exit_phrases"],
+        goodbyes=data["session"]["goodbyes"],
         extra_blocked=data["safety"]["extra_blocked"],
         tts_enabled=tts["enabled"],
         tts_voice=str(voice),
@@ -124,6 +136,7 @@ def load_config(path=None):
         stt_silence_ms=stt["silence_ms"],
         stt_max_seconds=stt["max_seconds"],
         stt_listen_timeout=stt["listen_timeout"],
+        stt_idle_timeout=stt["idle_timeout"],
         stt_vad_threshold=stt["vad_threshold"],
         stt_samplerate=stt["samplerate"],
         stt_input_volume=stt["input_volume"],
@@ -132,5 +145,9 @@ def load_config(path=None):
         ui_height=ui["height"],
         ui_margin=ui["margin"],
         ui_vertical=ui["vertical"],
+        wake_enabled=wake["enabled"],
+        wake_model=str(wake_model),
+        wake_aliases=wake["aliases"],
+        wake_cooldown=wake["cooldown"],
         system_prompt=prompt,
     )

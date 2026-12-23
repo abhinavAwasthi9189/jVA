@@ -105,6 +105,8 @@ class Listener:
         window = deque(maxlen=VAD_WINDOW_FRAMES)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if not self.mic.is_open():
+                return False           # the session is closing: stop waiting at once
             frame = self.mic.read(timeout=0.5)
             if frame is None:
                 continue
@@ -122,6 +124,8 @@ class Listener:
         max_frames = int(self.cfg.stt_max_seconds * 1000 / self.frame_ms)
 
         while len(chunks) < max_frames:
+            if not self.mic.is_open():
+                break                      # session closing: stop recording now
             frame = self.mic.read(timeout=1.0)
             if frame is None:
                 break                      # mic closed, or nothing arriving at all

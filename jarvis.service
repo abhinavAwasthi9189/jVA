@@ -1,0 +1,20 @@
+[Unit]
+Description=Jarvis wake-word daemon
+# Start with the graphical login and stop with it.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/gitdemo/Python/current/jVA
+ExecStart=%h/Documents/gitdemo/Python/current/jVA/.venv/bin/python main_daemon.py
+# The daemon reads VELONA_API_KEY when it starts, but a systemd --user service does not
+# inherit your bash environment. Keep the key in a private file, never in this unit:
+#   ~/.config/jarvis.env   (chmod 600).  See running.md, Phase 5.
+EnvironmentFile=%h/.config/jarvis.env
+# A wake daemon should not stay down: bring it back if it crashes.
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

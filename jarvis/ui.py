@@ -2,8 +2,9 @@
 
 Threading, in one sentence: Qt widgets may only be touched from Qt's main thread, so the
 session runs in a worker thread and every update it wants to show crosses over as a Qt
-signal. The two blocking questions (a request, a yes/no answer) are answered by the main
-thread through a `threading.Event`.
+signal. The one blocking question (a yes/no answer, or a typed request) is handed in by
+the main thread through a `threading.Event`; a spoken request is just recorded on the
+worker thread, since after a reply we listen again on our own.
 
 Always-on-top is approach 1 of AGENTS.md section 7: a frameless window with the
 `WindowStaysOnTopHint` flag. On Wayland this hint may be ignored; if it is, the next step
@@ -27,7 +28,6 @@ from .session import GREETING, Session
 class JarvisWindow(QWidget):
     """The visual dialog. Pure view: it shows text and reports key/button events."""
 
-    entered = Signal()          # Enter pressed in the window: start listening
     answered = Signal(str)      # Yes/No clicked: "yes" or "no"
     typed = Signal(str)         # a request typed into the fallback text field
     closed = Signal()           # Escape pressed: close the session cleanly
@@ -87,13 +87,6 @@ class JarvisWindow(QWidget):
         self.buttons.hide()
         panel.addWidget(self.buttons)
 
-        # Talk button: a click-to-talk fallback in case Wayland will not give us the
-        # keyboard, so the window is never a dead end.
-        self.talk = QPushButton("Talk (or press Enter)")
-        self.talk.clicked.connect(self.entered)
-        self.talk.hide()
-        panel.addWidget(self.talk)
-
         # Typed fallback, shown only when there is no microphone.
         self.entry = QLineEdit()
         self.entry.setPlaceholderText("Type a request, then press Enter")
@@ -133,12 +126,6 @@ class JarvisWindow(QWidget):
         if not on:
             self.command.hide()
 
-    def show_enter(self, on):
-        self.talk.setVisible(on)
-        if on:                       # a new request starts: clear the old command
-            self.command.hide()
-            self.buttons.hide()
-
     def show_entry(self, on):
         self.entry.setVisible(on)
         if on:
@@ -162,9 +149,6 @@ class JarvisWindow(QWidget):
         self.move(x, y)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
-            self.entered.emit()
-            return
         if event.key() == Qt.Key_Escape:
             self.closed.emit()
             return
@@ -184,7 +168,6 @@ class DialogUI(QObject):
     _heard = Signal(str)
     _command = Signal(str, bool)
     _ask_buttons = Signal(bool)
-    _ask_enter = Signal(bool)
     _ask_entry = Signal(bool)
     _close = Signal()
 
@@ -196,7 +179,6 @@ class DialogUI(QObject):
         self.answer_timeout = cfg.stt_listen_timeout   # no answer in time = deny
         self._set_answer = None                        # set while a yes/no is pending
         self._stopping = threading.Event()
-        self._enter_ready = threading.Event()
         self._text_ready = threading.Event()
         self._typed = None
 
@@ -207,14 +189,12 @@ class DialogUI(QObject):
         self._heard.connect(lambda t: window.add_line("you", t))
         self._command.connect(window.show_command)
         self._ask_buttons.connect(window.show_buttons)
-        self._ask_enter.connect(window.show_enter)
         self._ask_entry.connect(window.show_entry)
         self._close.connect(window.close)
         self._close.connect(QApplication.quit)
 
         # widgets -> worker (unblock the waiting session)
         window.answered.connect(self._on_answer)
-        window.entered.connect(self._enter_ready.set)
         window.typed.connect(self._on_typed)
         window.closed.connect(self.stop)
 
@@ -242,27 +222,19 @@ class DialogUI(QObject):
         self._stopping.set()
         if self._set_answer is not None:
             self._set_answer("no")           # treat an unanswered prompt as denied
-        self._enter_ready.set()
         self._text_ready.set()
         self.on_stop()                       # let the session give the mic volume back
         self._close.emit()
 
     def ask_request(self, listen):
-        """Wait for Enter (or the Talk button), then record one utterance."""
+        """Record one request. The mic is open, so we just start listening."""
         if self._stopping.is_set():
             return None
         if listen is None:                       # no microphone: read a typed request
             return self._read_typed()
-        self._enter_ready.clear()
-        if self._stopping.is_set():
-            return None
-        self._ask_enter.emit(True)
-        self._enter_ready.wait()
-        self._ask_enter.emit(False)
-        if self._stopping.is_set():
-            return None
         text = listen()
-        self._heard.emit(text or "[did not catch that]")
+        if text:
+            self._heard.emit(text)
         return text
 
     def ask_answer(self, prompt, listen):

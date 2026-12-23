@@ -135,6 +135,10 @@ class Mic:
         self._stream = None
         self._restore_volume()
 
+    def is_open(self):
+        """True while the capture stream is running. False after close()."""
+        return self._stream is not None
+
     # --- muting (wired to the speaker's start/end hooks) ---
 
     def mute(self):

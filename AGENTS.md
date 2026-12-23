@@ -165,21 +165,24 @@ jarvis/
 
 | File | Purpose | Key functions | Talks to |
 |------|---------|---------------|----------|
-| `config.toml` | All tunables: base URL, models, search, step cap, timeouts, approve/deny words, auto-run list, exit phrases, extra blocks, dialog size/position | — | read by `config.py` |
+| `config.toml` | All tunables: base URL, models, search, step cap, timeouts, approve/deny words, auto-run list, exit phrases, goodbye lines, extra blocks, dialog size/position, wake word/model | — | read by `config.py` |
 | `prompts/system.md` | System prompt sent to the model: JSON contract, Fedora/KDE, launchers | — | read by `config.py` |
-| `requirements.txt` | Pinned deps (`openai`, `piper-tts`, `sounddevice`, `faster-whisper`, `PySide6`) | — | — |
-| `running.md` | How to run and test; Phases 1–4 checklists and mic notes | — | — |
+| `requirements.txt` | Pinned deps (`openai`, `piper-tts`, `sounddevice`, `faster-whisper`, `PySide6`, `vosk`) | — | — |
+| `running.md` | How to run and test; Phases 1–5 checklists, mic notes and service install | — | — |
 | `main_cli.py` | Entry point: terminal (default) or dialog (`--gui`); supplies `TerminalUI` and starts a `Session` | `main`, `TerminalUI` | `config.py`, `session.py`, `ui.py` |
-| `jarvis/config.py` | Loads `config.toml` (llm, search, permission, tts, stt, ui) + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
+| `main_daemon.py` | Phase 5 entry point: starts the always-on wake-word daemon | `main` | `config.py`, `wake.py` |
+| `jarvis.service` | `systemd --user` unit for the wake daemon (starts at login, restarts on failure) | — | installed to `~/.config/systemd/user/` |
+| `jarvis/config.py` | Loads `config.toml` (llm, search, permission, tts, stt, ui, wake) + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
 | `jarvis/brain.py` | LLM call, JSON contract parsing (`say`/`command`/`search`/`done`), context window, the agent loop | `Agent.run`, `Agent._reply`, `Agent._call`, `Agent._window`, `Agent._search`, `parse_reply` | `openai`, `safety.py`, `permission.py`, `executor.py` |
 | `jarvis/safety.py` | Hard block list; refuses dangerous commands even if approved | `check_command`, `RULES` | called by `brain.py` |
 | `jarvis/permission.py` | Classifies a command as read-only (auto) or risky (ask), then asks via an injectable `input_fn` (typed/voice/dialog) | `Permission.classify`, `Permission.ask`, `Permission.show_auto`, `Permission._interpret`, `Permission._print_command` | called by `brain.py` |
 | `jarvis/executor.py` | Runs one approved command with a timeout; launches GUI apps detached | `run`, `format_result`, `_is_detached` | called by `brain.py` |
 | `jarvis/tts.py` | Offline Piper speech: prints the line, synthesizes it, plays via PipeWire; mute hooks | `Speaker.say`, `Speaker._speak`, `Speaker._load_voice` | `piper_tts`, `pw-play`, called by `session.py` |
-| `jarvis/audio.py` | Mic capture: one 16 kHz stream, pins input volume, high-passes each block, queue + mute | `Mic.open/close/mute/unmute/flush/read`, `HighPass`, `_pin_volume`, `_pactl` | `sounddevice`, `pactl`, read by `stt.py`/`session.py` |
-| `jarvis/stt.py` | Offline speech-to-text: silero VAD finds start/stop, faster-whisper writes the words | `Transcriber.text`, `Listener.hear`, `Listener._record_until_silence`, `Listener._speech_prob` | `faster_whisper`, `vad`, `audio.py`, called by `session.py` |
-| `jarvis/session.py` | One session: greet → listen → loop → exit; drives a `ui` object, so it runs with or without a window | `Session.run`, `Session._open_mic`, `Session._say`, `Session._hear_request`, `Session._hear_answer` | `audio.py`, `stt.py`, `tts.py`, `brain.py`, `permission.py`, a `ui` |
-| `jarvis/ui.py` | Phase 4 PySide6 dialog: frameless always-on-top window, right edge; bridges the worker-thread session to Qt signals | `JarvisWindow`, `DialogUI`, `run_gui` | `PySide6`, `session.py` |
+| `jarvis/audio.py` | Mic capture: one 16 kHz stream, pins input volume, high-passes each block, queue + mute | `Mic.open/close/is_open/mute/unmute/flush/read`, `HighPass`, `_pin_volume`, `_pactl` | `sounddevice`, `pactl`, read by `stt.py`/`session.py` |
+| `jarvis/stt.py` | Offline speech-to-text: silero VAD finds start/stop, faster-whisper writes the words | `Transcriber.text`, `Listener.hear`, `Listener._wait_for_speech`, `Listener._record_until_silence`, `Listener._speech_prob` | `faster_whisper`, `vad`, `audio.py`, called by `session.py` |
+| `jarvis/session.py` | One session: greet → listen → run → listen again → exit; drives a `ui` object, so it runs with or without a window. Hands-free: silence for `[stt] idle_timeout` ends it | `Session.run`, `Session._open_mic`, `Session._say`, `Session._hear_request`, `Session._hear_answer`, `Session._listen_once`, `Session._listen_arg` | `audio.py`, `stt.py`, `tts.py`, `brain.py`, `permission.py`, a `ui` |
+| `jarvis/ui.py` | Phase 4 PySide6 dialog: frameless always-on-top window, right edge; auto-listens after each reply (no Enter); bridges the worker-thread session to Qt signals | `JarvisWindow`, `DialogUI`, `run_gui` | `PySide6`, `session.py` |
+| `jarvis/wake.py` | Phase 5 wake-word daemon: Vosk listens for "jarvis", then releases the mic, runs a session subprocess, and resumes | `WakeDaemon.run`, `WakeDaemon._listen_until_wake`, `WakeDaemon._heard`, `WakeDaemon._run_session` | `vosk`, `sounddevice`, `main_cli.py` (subprocess) |
 | `jarvis/__init__.py` | Marks the package (empty) | — | — |
 
 ## 10. Rules

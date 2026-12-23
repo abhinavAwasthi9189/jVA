@@ -33,8 +33,17 @@ auto_run = ["ls", "cat", "head", "tail", "grep", "find", "wc", "pwd", "date", "w
             "firefox"]
 
 [session]
-# Plain string matching, never the LLM.
-exit_phrases = ["bye bye", "ba-bye", "exit"]
+# Plain string matching, never the LLM. Each phrase matches if it appears *anywhere*
+# in what you said, so "bye bye" already catches "bye bye Jarvis".
+exit_phrases = ["bye bye", "ba-bye", "exit", "let's wrap it up", "lets wrap it up"]
+# One of these is picked at random when a session ends. Edit freely.
+goodbyes = [
+    "Very good, sir. I shall be here should you need me.",
+    "As you wish, sir. Until next time.",
+    "At your service, sir. Do call on me again.",
+    "Of course, sir. I shall take my leave.",
+    "Right away, sir. I will be standing by.",
+]
 
 [ui]
 # Phase 4 dialog: a small always-on-top window on the right edge of the screen.
@@ -42,6 +51,18 @@ width = 360            # pixels
 height = 420           # pixels; the transcript scrolls if it is longer
 margin = 24            # pixels from the screen edge
 vertical = "center"    # "center" or "top"
+
+[wake]
+# Phase 5: the always-on listener. It only looks for the wake word, then hands the
+# microphone to a session. Everything stays on your machine (Vosk, offline).
+enabled = true
+# Vosk model folder, relative to this project. Download it once (see running.md).
+model = "models/vosk-model-small-en-us-0.15"
+# Words that start a session. "jarvis" is the real one; add common mishearings as you
+# notice them (e.g. "jar vis", "service"). Each is matched anywhere in what Vosk hears.
+aliases = ["jarvis"]
+# Seconds to ignore after a session ends, so trailing audio cannot start a new one.
+cooldown = 2.0
 
 [tts]
 # Offline speech with Piper. `enabled = false` turns voice off (text only).
@@ -65,7 +86,8 @@ language = "en"
 push_to_talk = true     # true: press Enter, then speak. false: just start speaking.
 silence_ms = 800        # how much quiet means "I have finished talking"
 max_seconds = 15        # longest single utterance we will record
-listen_timeout = 20     # give up if no speech starts within this many seconds
+listen_timeout = 20     # yes/no questions: give up (and deny) if no answer starts in this long
+idle_timeout = 30       # between requests: end the session quietly if you say nothing this long
 vad_threshold = 0.5     # silero VAD speech probability that counts as speech
 samplerate = 16000      # must stay 16000: this is what Whisper and the VAD expect
 # Input gain, as a percentage of the PipeWire source volume. Keep it at or below
