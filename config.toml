@@ -16,6 +16,37 @@ enabled      = true    # set false to forbid web search entirely
 result_limit = 4000    # keep only the first N chars of web results fed back to the model
 max_per_request = 2    # cap searches for one request, so a confused model can't burn money
 
+[context]
+# "Where things are": a short map of the machine, added to the system prompt at
+# startup so the model stops guessing paths. Each entry is scanned live, so adding a
+# project or a book shows up on the next run with no edit here. Hidden names (.git,
+# .venv) are skipped, and a folder that no longer exists is skipped quietly.
+#
+#   path  = folder to summarise ("~" works)
+#   depth = how many levels down to list (1 = its own children)
+#   files = true also lists files, at the deepest level only
+folders = [
+    { path = "~/Documents/gitdemo",   label = "Projects",            depth = 3 },
+    { path = "~/Downloads",           label = "Downloads (folders)", depth = 1 },
+    { path = "~/Downloads/booky wooky", label = "Books I am reading", depth = 1, files = true },
+]
+
+# Apps Jarvis may open, as "name" = "command". These must be real commands on this
+# machine: four of them are Flatpak apps with no plain command of their own, and
+# neovim/opencode are terminal programs that need their own konsole window.
+[context.apps]
+"Firefox"    = "firefox"
+"Files"      = "dolphin"
+"Terminal"   = "konsole"
+"Neovim"     = "konsole -e nvim"
+"opencode"   = "konsole -e opencode"
+"Steam"      = "steam"
+"Okular"     = "okular <file>"                      # PDF and ebook reader
+"Kdenlive"   = "flatpak run org.kde.kdenlive"       # video editor
+"Krita"      = "flatpak run org.kde.krita"          # painting
+"Obsidian"   = "flatpak run md.obsidian.Obsidian"   # notes
+"OBS Studio" = "flatpak run com.obsproject.Studio"  # recording
+
 [executor]
 command_timeout = 30  # seconds before a running command is killed
 

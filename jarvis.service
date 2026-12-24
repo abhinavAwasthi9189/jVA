@@ -8,10 +8,11 @@ PartOf=graphical-session.target
 Type=simple
 WorkingDirectory=%h/Documents/gitdemo/Python/current/jVA
 ExecStart=%h/Documents/gitdemo/Python/current/jVA/.venv/bin/python main_daemon.py
-# The daemon reads VELONA_API_KEY when it starts, but a systemd --user service does not
+# The daemon reads ASSISTANT_API_KEY when it starts, but a systemd --user service does not
 # inherit your bash environment. Keep the key in a private file, never in this unit:
 #   ~/.config/jarvis.env   (chmod 600).  See running.md, Phase 5.
-EnvironmentFile=%h/.config/jarvis.env
+# The leading "-" means "okay if this file is missing" (the unit still starts).
+EnvironmentFile=-%h/.config/jarvis.env
 # A wake daemon should not stay down: bring it back if it crashes.
 Restart=on-failure
 RestartSec=3

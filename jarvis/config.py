@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from .context import build as build_context
+
 # The project root is the folder that contains the `jarvis` package.
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG_PATH = ROOT / "config.toml"
@@ -54,6 +56,8 @@ class Config:
     stt_samplerate: int
     stt_input_volume: int
     stt_highpass_hz: int
+    context_folders: list
+    context_apps: dict
     ui_width: int
     ui_height: int
     ui_margin: int
@@ -66,25 +70,28 @@ class Config:
 
 
 def load_config(path=None):
-    """Read config.toml, the system prompt, and VELONA_API_KEY."""
+    """Read config.toml, the system prompt, and ASSISTANT_API_KEY."""
     path = Path(path) if path else DEFAULT_CONFIG_PATH
 
     with open(path, "rb") as f:
         data = tomllib.load(f)
 
-    api_key = os.environ.get("VELONA_API_KEY")
+    api_key = os.environ.get("ASSISTANT_API_KEY")
     if not api_key:
         raise RuntimeError(
-            "VELONA_API_KEY is not set. Export it in your shell before running Jarvis."
+            "ASSISTANT_API_KEY is not set. Export it in your shell before running Jarvis."
         )
 
     llm = data["llm"]
+    ctx = data["context"]
     # Fill the prompt's placeholders: the user's home dir and today's date. The model
     # has no clock, so without the date it anchors searches to its training year.
+    # {context} is the scanned "where things are" map (see jarvis/context.py).
     prompt = (
         DEFAULT_PROMPT_PATH.read_text()
         .replace("{home}", str(Path.home()))
         .replace("{date}", date.today().isoformat())
+        .replace("{context}", build_context(ctx["folders"], ctx["apps"]))
     )
 
     tts = data["tts"]
@@ -141,6 +148,8 @@ def load_config(path=None):
         stt_samplerate=stt["samplerate"],
         stt_input_volume=stt["input_volume"],
         stt_highpass_hz=stt["highpass_hz"],
+        context_folders=ctx["folders"],
+        context_apps=ctx["apps"],
         ui_width=ui["width"],
         ui_height=ui["height"],
         ui_margin=ui["margin"],

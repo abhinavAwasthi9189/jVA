@@ -144,6 +144,7 @@ jarvis/
   prompts/system.md
   jarvis/
     config.py           # loads config.toml
+    context.py          # "where things are" map added to the prompt
     brain.py            # LLM call + JSON parsing + agent loop
     executor.py         # runs commands, timeouts, detached launch
     safety.py           # hard block list
@@ -165,14 +166,15 @@ jarvis/
 
 | File | Purpose | Key functions | Talks to |
 |------|---------|---------------|----------|
-| `config.toml` | All tunables: base URL, models, search, step cap, timeouts, approve/deny words, auto-run list, exit phrases, goodbye lines, extra blocks, dialog size/position, wake word/model | — | read by `config.py` |
-| `prompts/system.md` | System prompt sent to the model: JSON contract, Fedora/KDE, launchers | — | read by `config.py` |
+| `config.toml` | All tunables: base URL, models, search, step cap, timeouts, approve/deny words, auto-run list, exit phrases, goodbye lines, context map (folders + app commands), extra blocks, dialog size/position, wake word/model | — | read by `config.py` |
+| `prompts/system.md` | System prompt sent to the model: JSON contract, Fedora/KDE, how to open things, and the `{context}` placeholder filled with the machine map | — | read by `config.py` |
 | `requirements.txt` | Pinned deps (`openai`, `piper-tts`, `sounddevice`, `faster-whisper`, `PySide6`, `vosk`) | — | — |
 | `running.md` | How to run and test; Phases 1–5 checklists, mic notes and service install | — | — |
 | `main_cli.py` | Entry point: terminal (default) or dialog (`--gui`); supplies `TerminalUI` and starts a `Session` | `main`, `TerminalUI` | `config.py`, `session.py`, `ui.py` |
 | `main_daemon.py` | Phase 5 entry point: starts the always-on wake-word daemon | `main` | `config.py`, `wake.py` |
 | `jarvis.service` | `systemd --user` unit for the wake daemon (starts at login, restarts on failure) | — | installed to `~/.config/systemd/user/` |
-| `jarvis/config.py` | Loads `config.toml` (llm, search, permission, tts, stt, ui, wake) + `VELONA_API_KEY` + prompt (fills `{home}`/`{date}`) into one `Config` | `load_config`, `Config` | reads files/env |
+| `jarvis/config.py` | Loads `config.toml` (llm, search, context, permission, tts, stt, ui, wake) + `ASSISTANT_API_KEY` + prompt (fills `{home}`/`{date}`/`{context}`) into one `Config` | `load_config`, `Config` | reads files/env, `context.py` |
+| `jarvis/context.py` | Builds the "where things are" block for the system prompt: scans the `[context]` folders live and lists `[context.apps]` launch commands | `build`, `_tree`, `_hidden` | `pathlib`, called by `config.py` |
 | `jarvis/brain.py` | LLM call, JSON contract parsing (`say`/`command`/`search`/`done`), context window, the agent loop | `Agent.run`, `Agent._reply`, `Agent._call`, `Agent._window`, `Agent._search`, `parse_reply` | `openai`, `safety.py`, `permission.py`, `executor.py` |
 | `jarvis/safety.py` | Hard block list; refuses dangerous commands even if approved | `check_command`, `RULES` | called by `brain.py` |
 | `jarvis/permission.py` | Classifies a command as read-only (auto) or risky (ask), then asks via an injectable `input_fn` (typed/voice/dialog) | `Permission.classify`, `Permission.ask`, `Permission.show_auto`, `Permission._interpret`, `Permission._print_command` | called by `brain.py` |

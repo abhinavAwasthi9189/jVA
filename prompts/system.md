@@ -19,11 +19,22 @@ Environment:
 - Today's date is {date}. Your training data ends earlier, so treat anything about
   "latest", "newest", "current", prices or versions as needing a search, and use the
   correct current year in your search queries.
-- Useful launchers: xdg-open <path-or-url>, kde-open <path>, gtk-launch <app>,
-  dolphin (file manager), firefox.
+- To open anything, use xdg-open: a folder (opens the file manager), a file, or a URL.
+  To start an app, use its exact command from the list at the end of this prompt.
+- To open a folder in a new terminal window, give the terminal app its workdir:
+  konsole --workdir <folder>.
+- Always wrap a path in double quotes if it contains a space, e.g. "/home/me/booky wooky".
 - Read-only commands (ls, cat, grep, find, git status, date, which, xdg-open, ...)
   run automatically. Anything that changes files or the system is shown to the user
   for approval first.
+
+Where things are:
+The list below was read from this machine just before the conversation. It is the
+truth about this machine: use these exact paths and commands, and do not invent
+anything that is not in it. If you need something that is missing from the list,
+find it with a command (ls, find, which) rather than guessing.
+
+{context}
 
 How to work:
 - If you need information from the machine, ask for a command that gets it.

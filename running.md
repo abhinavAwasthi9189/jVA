@@ -31,7 +31,7 @@ needs this step again):
 .venv/bin/python -m piper.download_voices --download-dir models en_GB-alan-medium
 ```
 
-`VELONA_API_KEY` must be in your bash environment (it already is). Jarvis reads it at
+`ASSISTANT_API_KEY` must be in your bash environment (it already is). Jarvis reads it at
 startup and never prints it.
 
 ## Run
@@ -84,6 +84,30 @@ Type `exit` (or `bye bye`) to quit.
   `rm -rf /` or `~`). The safety check runs *before* the auto/ask decision.
 - **No command at all:** web searches (the `search` field). They cost money, so the model
   is told to use them only when it needs current information.
+
+## What Jarvis knows about your machine
+
+The model can't see your laptop, so it used to guess paths and app commands. Now every
+run starts by scanning the `[context]` section of `config.toml` and pasting a short map
+into the system prompt (`jarvis/context.py`):
+
+- **folders** — each entry is a folder plus a depth. Your gitdemo projects are listed
+  three levels deep (`Python/current/jVA`), Downloads one level, and the books in
+  `booky wooky`. Dot-folders like `.git` are skipped.
+- **apps** — the exact command to launch each app, including the four Flatpaks
+  (Kdenlive, Krita, Obsidian, OBS Studio), which have no plain command of their own.
+
+Because it is scanned live, a new project or book appears on the next run with no edit.
+To see exactly what the model is told:
+
+```bash
+.venv/bin/python -c "import jarvis.config as c; print(c.load_config().system_prompt)"
+```
+
+Edit the `[context]` tables in `config.toml` to add a folder or an app. Nothing else
+needs changing. (Opening the apps *asks for permission* the first time: launching a
+program isn't a read-only command, so it goes through the same yes/no prompt as
+anything else — see the section above.)
 
 ## Speaking to it (Phase 3)
 
@@ -192,13 +216,17 @@ the daemon.
 
 ### Run it at login (systemd --user)
 
-The daemon reads `VELONA_API_KEY` when it starts, but a `systemd --user` service does
+The daemon reads `ASSISTANT_API_KEY` when it starts, but a `systemd --user` service does
 **not** inherit your bash environment, so the key goes in a private file first:
 
 ```bash
-printf 'VELONA_API_KEY=%s\n' "$VELONA_API_KEY" > ~/.config/jarvis.env
+printf 'ASSISTANT_API_KEY=%s\n' "$ASSISTANT_API_KEY" > ~/.config/jarvis.env
 chmod 600 ~/.config/jarvis.env
 ```
+
+Run that in a shell that has `ASSISTANT_API_KEY` set. If it is still empty afterwards
+(`wc -c < ~/.config/jarvis.env` shows a very small number), the variable is not exported
+in that shell — Jarvis will then start but refuse to talk to the model.
 
 Then install and start the service (it is the `jarvis.service` file in this folder):
 
