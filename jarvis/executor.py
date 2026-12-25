@@ -9,16 +9,27 @@ import subprocess
 DETACHED_LAUNCHERS = {
     "xdg-open", "kde-open", "gtk-launch", "dolphin", "nautilus",
     "firefox", "chromium", "google-chrome", "code",
+    # Needed by the app list in [context.apps]: each one opens a window and would
+    # otherwise hold the agent loop for the whole command timeout.
+    "konsole", "steam", "okular",
 }
+
+# Commands recognised by their first two words. `flatpak run <app>` opens a window and
+# then waits for it to close, so it has to be detached; bare `flatpak` is deliberately
+# left out, so `flatpak install ...` is still waited on (and timed out) like any other
+# command that changes the system.
+DETACHED_PAIRS = {("flatpak", "run")}
 
 
 def run(command, timeout, output_limit):
     """Run `command` and return a result dict.
 
-    Result keys: stdout, stderr, exit_code, timed_out, detached.
+    Result keys: stdout, stderr, exit_code, timed_out, detached, proc.
+    `proc` is the Popen handle for a detached launch (None otherwise), kept so the app
+    can be closed again later.
     """
     if _is_detached(command):
-        subprocess.Popen(
+        proc = subprocess.Popen(
             command,
             shell=True,
             start_new_session=True,          # detach from our process group
@@ -26,7 +37,7 @@ def run(command, timeout, output_limit):
             stderr=subprocess.DEVNULL,
         )
         return {"stdout": "", "stderr": "", "exit_code": 0,
-                "timed_out": False, "detached": True}
+                "timed_out": False, "detached": True, "proc": proc}
 
     try:
         proc = subprocess.run(
@@ -34,10 +45,11 @@ def run(command, timeout, output_limit):
         )
     except subprocess.TimeoutExpired as exc:
         return {"stdout": exc.stdout or "", "stderr": exc.stderr or "",
-                "exit_code": None, "timed_out": True, "detached": False}
+                "exit_code": None, "timed_out": True, "detached": False, "proc": None}
 
     return {"stdout": proc.stdout, "stderr": proc.stderr,
-            "exit_code": proc.returncode, "timed_out": False, "detached": False}
+            "exit_code": proc.returncode, "timed_out": False, "detached": False,
+            "proc": None}
 
 
 def format_result(result, limit, timeout=None):
@@ -66,7 +78,11 @@ def format_result(result, limit, timeout=None):
 def _is_detached(command):
     """True if the command starts with a known GUI launcher."""
     try:
-        first = shlex.split(command)[0]
-    except (ValueError, IndexError):
+        words = shlex.split(command)
+    except ValueError:
         return False
-    return os.path.basename(first) in DETACHED_LAUNCHERS
+    if not words:
+        return False
+    if os.path.basename(words[0]) in DETACHED_LAUNCHERS:
+        return True
+    return len(words) > 1 and (os.path.basename(words[0]), words[1]) in DETACHED_PAIRS

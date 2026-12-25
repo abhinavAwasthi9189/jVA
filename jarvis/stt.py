@@ -9,6 +9,9 @@ Two pieces:
 The VAD is the same silero model faster-whisper uses internally (`vad.get_vad_model`),
 so we do not install silero separately. It speaks in probabilities: we feed it a short
 window of audio and take the probability for the newest 32 ms frame.
+
+Whisper cannot say "I am not sure", so an utterance that looks invented is dropped here
+rather than sent to the model as if you had said it (see `Transcriber.text`).
 """
 
 import time
@@ -36,11 +39,21 @@ class Transcriber:
             device=cfg.stt_device,
             compute_type=cfg.stt_compute_type,
         )
+        # When to give up on a transcript, from [stt] in config.toml.
+        self.max_no_speech = cfg.stt_max_no_speech
+        self.min_logprob = cfg.stt_min_logprob
 
     def text(self, audio):
-        """Text for one utterance. Empty string if nothing recognisable was said."""
+        """Text for one utterance, plus whether it looks invented.
+
+        Whisper has no way to say "I am not sure": handed noise, it answers anyway with a
+        confident-sounding sentence. It does leave clues on every segment, though -
+        `no_speech_prob` ("this was probably not speech") and `avg_logprob` ("how unsure
+        I was") - so we pass those back as `junk` and let the caller throw the whole
+        utterance away instead of acting on words nobody said.
+        """
         if audio is None or len(audio) == 0:
-            return ""
+            return "", False
         # Whisper's front-end works on a fixed scale, so a quiet recording loses
         # detail in the log-mel step. Bring the loudest sample up near full scale,
         # but cap the boost at 10x: blowing near-silence up to full scale is how
@@ -57,7 +70,13 @@ class Transcriber:
             # Do not let one guessed word bias the next: short commands stay honest.
             condition_on_previous_text=False,
         )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        words, junk = [], False
+        for segment in segments:
+            words.append(segment.text.strip())
+            if (segment.no_speech_prob > self.max_no_speech
+                    or segment.avg_logprob < self.min_logprob):
+                junk = True
+        return " ".join(words).strip(), junk
 
 
 class Listener:
@@ -75,6 +94,9 @@ class Listener:
         self.vad = vad_model or vad.get_vad_model()
         # Length of one frame in milliseconds, so we can measure silence in seconds.
         self.frame_ms = 1000 * mic.blocksize / mic.samplerate
+        # Set by hear() when it throws an utterance away as invented, so the session
+        # can say so and re-listen instead of treating it as silence.
+        self.last_junk = False
 
     def hear(self, push_to_talk=None, timeout=None):
         """Return what was said, or None if nothing was heard.
@@ -82,7 +104,11 @@ class Listener:
         push_to_talk=True waits for Enter first (so Jarvis is not listening to the room
         the whole time). False starts recording as soon as speech is detected, which is
         what a yes/no answer needs.
+
+        None means either "no speech" or "speech we could not trust"; `last_junk` tells
+        the two apart.
         """
+        self.last_junk = False
         push = self.cfg.stt_push_to_talk if push_to_talk is None else push_to_talk
         # The mic runs the whole session, so the queue holds sound from before we were
         # asked to listen. Drop it, or the first thing we record is stale.
@@ -96,7 +122,11 @@ class Listener:
         audio = self._record_until_silence()
         if audio is None:
             return None
-        return self.transcriber.text(audio) or None
+        text, junk = self.transcriber.text(audio)
+        if junk:
+            self.last_junk = True
+            return None
+        return text or None
 
     # --- internals ---
 

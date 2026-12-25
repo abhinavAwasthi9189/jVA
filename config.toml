@@ -57,11 +57,15 @@ command_timeout = 30  # seconds before a running command is killed
 timeout = 0
 approve = ["yes", "yeah", "y", "go ahead", "do it", "okay", "ok", "sure"]
 deny    = ["no", "n", "cancel", "stop", "don't", "dont"]
-# Read-only commands that run WITHOUT asking. Everything else asks first.
-# Redirection, pipes-to-files, $(...) and chained commands fall back to asking.
+# Commands that run WITHOUT asking: the read-only ones, plus the launch-only commands
+# from [context.apps] that just open a window (a window is not a change to your files).
+# Everything else asks first, and redirection, $(...) and chained commands always ask.
+# Two of these are narrowed down in permission.py: `konsole -e <program>` asks (it would
+# run any program unapproved), and only `flatpak run <app>` is auto (install/update/remove
+# change the system, so they ask).
 auto_run = ["ls", "cat", "head", "tail", "grep", "find", "wc", "pwd", "date", "which",
             "whoami", "uname", "df", "free", "git", "xdg-open", "kde-open", "dolphin",
-            "firefox"]
+            "firefox", "konsole", "steam", "okular", "flatpak"]
 
 [session]
 # Plain string matching, never the LLM. Each phrase matches if it appears *anywhere*
@@ -75,6 +79,8 @@ goodbyes = [
     "Of course, sir. I shall take my leave.",
     "Right away, sir. I will be standing by.",
 ]
+# Said when an utterance is thrown away as junk (see [stt] max_no_speech below).
+junk_reply = "Sorry, sir, I did not catch that."
 
 [ui]
 # Phase 4 dialog: a small always-on-top window on the right edge of the screen.
@@ -120,6 +126,21 @@ max_seconds = 15        # longest single utterance we will record
 listen_timeout = 20     # yes/no questions: give up (and deny) if no answer starts in this long
 idle_timeout = 30       # between requests: end the session quietly if you say nothing this long
 vad_threshold = 0.5     # silero VAD speech probability that counts as speech
+# Junk guard. Whisper cannot say "I am not sure": handed noise it answers anyway, with a
+# confident-sounding sentence, and the model then acts on words nobody said. That is how
+# an app opens on its own. Each transcribed segment carries two clues, and an utterance
+# is thrown away if either looks bad:
+#   no_speech_prob  how sure the model is that this was not speech at all
+#   avg_logprob     how unsure the model was of the words it produced
+# Measured on this machine: real speech scored under 0.11 and above -0.71 even when
+# very quiet, clipped or noisy (a short "yes" was the worst at 0.11 / -0.71), while a
+# 400 ms fragment scored 0.39 / -0.88. The defaults sit in the gap between the two.
+max_no_speech = 0.25    # above this, it was probably not speech: throw it away
+min_logprob = -0.9      # below this, the words were too much of a guess: throw it away
+# When an utterance is thrown away, also close the apps Jarvis opened on the turn just
+# before - only ones it launched itself, never a window you opened. Set false to leave
+# the windows alone and just re-listen.
+close_on_junk = true
 samplerate = 16000      # must stay 16000: this is what Whisper and the VAD expect
 # Input gain, as a percentage of the PipeWire source volume. Keep it at or below
 # the point where this laptop's codec switches "Internal Mic Boost" on (about

@@ -36,6 +36,7 @@ class Config:
     search_max_per_request: int
     exit_phrases: list
     goodbyes: list
+    junk_reply: str
     extra_blocked: list
     tts_enabled: bool
     tts_voice: str
@@ -53,6 +54,9 @@ class Config:
     stt_listen_timeout: int
     stt_idle_timeout: int
     stt_vad_threshold: float
+    stt_max_no_speech: float
+    stt_min_logprob: float
+    stt_close_on_junk: bool
     stt_samplerate: int
     stt_input_volume: int
     stt_highpass_hz: int
@@ -128,6 +132,7 @@ def load_config(path=None):
         search_max_per_request=data["search"]["max_per_request"],
         exit_phrases=data["session"]["exit_phrases"],
         goodbyes=data["session"]["goodbyes"],
+        junk_reply=data["session"]["junk_reply"],
         extra_blocked=data["safety"]["extra_blocked"],
         tts_enabled=tts["enabled"],
         tts_voice=str(voice),
@@ -145,6 +150,9 @@ def load_config(path=None):
         stt_listen_timeout=stt["listen_timeout"],
         stt_idle_timeout=stt["idle_timeout"],
         stt_vad_threshold=stt["vad_threshold"],
+        stt_max_no_speech=stt["max_no_speech"],
+        stt_min_logprob=stt["min_logprob"],
+        stt_close_on_junk=stt["close_on_junk"],
         stt_samplerate=stt["samplerate"],
         stt_input_volume=stt["input_volume"],
         stt_highpass_hz=stt["highpass_hz"],

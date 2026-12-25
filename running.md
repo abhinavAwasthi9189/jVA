@@ -76,6 +76,12 @@ Type `exit` (or `bye bye`) to quit.
 - **Runs without asking:** commands whose *every* part is on the `[permission] auto_run`
   list in `config.toml` (`ls`, `cat`, `grep`, `find`, `git status`, `date`, `xdg-open`, …).
   A plain pipe between two such commands is fine.
+- **Also runs without asking:** opening an app — the launch-only commands from
+  `[context.apps]` (`konsole`, `steam`, `okular`, `flatpak run <app>`). Opening a window
+  does not change your files, and being asked every single time got in the way. Two
+  exceptions are narrowed down in `jarvis/permission.py`: `konsole -e <program>` asks,
+  because it would run *any* program unapproved, and only `flatpak run <app>` is auto —
+  `flatpak install`, `update` and `remove` change the system, so they ask.
 - **Always asks:** anything that changes files or the system (`mkdir`, `rm`, `mv`,
   `git push`, `apt`, …), and anything containing `>`, `<`, `>>`, `$(...)` or backticks —
   even if it starts with `ls`.
@@ -105,9 +111,42 @@ To see exactly what the model is told:
 ```
 
 Edit the `[context]` tables in `config.toml` to add a folder or an app. Nothing else
-needs changing. (Opening the apps *asks for permission* the first time: launching a
-program isn't a read-only command, so it goes through the same yes/no prompt as
-anything else — see the section above.)
+needs changing. (The launch commands in `[context.apps]` run without asking — opening a
+window isn't a change to your files, see the section above.)
+
+## When it mishears (the junk guard)
+
+Whisper has no way to say "I am not sure". Handed noise, it answers anyway with a
+confident-sounding sentence, and the model will happily act on words you never said —
+that is how a window used to open on its own. Now every transcribed segment is checked
+against two numbers Whisper leaves behind, and an utterance that looks invented is
+thrown away before it ever reaches the model:
+
+| config key (`[stt]`) | meaning |
+|---|---|
+| `max_no_speech` (0.25) | how sure the model is that this was *not* speech |
+| `min_logprob` (-0.9) | how unsure the model was of the words it produced |
+
+Either one failing throws the whole utterance away. The defaults were measured on this
+machine: real speech scored under **0.11 / -0.71** even when very quiet, clipped or
+noisy (a short "yes" was the worst case), while a 400 ms fragment scored **0.39 / -0.88**
+and pure noise produced no text at all. So the thresholds sit in the gap between the two.
+
+What happens then:
+
+- Jarvis says the `[session] junk_reply` line and **keeps listening** — a misheard
+  request no longer ends the session.
+- If it had just opened something itself, it closes it again (`close_on_junk = true`).
+  Only windows **Jarvis** launched are ever touched: it holds the process handle, so a
+  Krita you opened by hand can never be closed by mistake. Nothing from an earlier
+  request is touched either, only the turn that just finished.
+- A junk answer to a yes/no question counts as **no**, and Jarvis tells you it didn't
+  catch it. Denying is the safe direction.
+
+If it starts throwing away real speech, raise `min_logprob` towards `-0.7` and lower
+`max_no_speech` towards `0.15`. To check what it actually heard, set
+`[stt] enabled = false` in `config.toml`: Jarvis then runs exactly the same session but
+you type your requests instead.
 
 ## Speaking to it (Phase 3)
 
@@ -288,6 +327,9 @@ is the environment — tell me.
 - [ ] **Silent answer** — stay quiet: after `listen_timeout` seconds the command is
       treated as denied, not run.
 - [ ] **Exit by voice** — say "bye bye"; Jarvis says goodbye and the session ends.
+- [ ] **Junk speech** — stay silent (or make a small cough/noise) instead of speaking:
+      Jarvis should say `junk_reply` and keep listening, *not* end the session and *not*
+      run anything. Nothing should open on its own.
 - [ ] **Does not hear itself** — while Jarvis is speaking, its own voice is never
       transcribed as your next request.
 - [ ] **Gain restored** — after Jarvis exits, your microphone volume is back to the value

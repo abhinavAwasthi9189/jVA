@@ -33,9 +33,15 @@ class Agent:
             timeout=config.permission_timeout,
         )
         self.client = OpenAI(base_url=config.base_url, api_key=config.api_key)
+        # Apps this turn started, as (Popen handle, command). Held by handle, so closing
+        # them can never touch a window the user opened (see close_launched).
+        self.launched = []
 
     def run(self, request):
         """Handle one user request until the task is done, denied, or the cap is hit."""
+        # Only the current turn's launches can be closed again: if the request turns out
+        # to have been misheard, older windows were opened on purpose and must stay.
+        self.launched = []
         messages = [
             {"role": "system", "content": self.cfg.system_prompt},
             {"role": "user", "content": request},
@@ -90,6 +96,8 @@ class Agent:
                 continue
 
             result = executor.run(command, self.cfg.command_timeout, self.cfg.output_limit)
+            if result["proc"] is not None:
+                self.launched.append((result["proc"], command))
             messages.append({
                 "role": "user",
                 "content": executor.format_result(
@@ -98,6 +106,21 @@ class Agent:
             })
 
         self.speak("I have reached my step limit, so I am stopping here.")
+
+    def close_launched(self):
+        """Close the apps this turn opened, and return the commands that were closed.
+
+        Only processes we started ourselves and are still holding: a program matched by
+        name would risk closing a Krita the user opened by hand. `poll()` reaps a process
+        that already exited, so its id cannot be reused by something else later.
+        """
+        closed = []
+        for proc, command in self.launched:
+            if proc.poll() is None:          # still running
+                proc.terminate()
+                closed.append(command)
+        self.launched = []
+        return closed
 
     def _reply(self, messages):
         """Ask the model and parse its JSON. Retry once with a nudge if it is invalid."""

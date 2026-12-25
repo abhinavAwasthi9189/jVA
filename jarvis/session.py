@@ -64,6 +64,9 @@ class Session:
                 request = self._hear_request()
                 if self._stopping:
                     break
+                if self._heard_junk():
+                    self._junk()
+                    continue
                 if request is None:
                     # Nothing said for the whole idle window: end quietly (AGENTS.md 4.5).
                     self.ui.notice("[session] no speech - closing.")
@@ -93,6 +96,27 @@ class Session:
             self.mic = None
 
     # --- internals ---
+
+    def _heard_junk(self):
+        """True if the last utterance was thrown away as invented (see stt.py)."""
+        return self.listener is not None and self.listener.last_junk
+
+    def _junk(self):
+        """An utterance nobody can trust: do not act on it, and undo our own launch.
+
+        Whisper invents words from noise and the model will happily act on them - that is
+        how an app ends up opening on its own. So the words never reach the model at all.
+        If we had just opened something ourselves, we close it again; a window you opened
+        is never touched, because we only hold handles to our own (Agent.close_launched).
+        """
+        self._say(self.cfg.junk_reply)
+        if not self.cfg.stt_close_on_junk:
+            return
+        closed = self.agent.close_launched()
+        if closed:
+            self._say("I have closed it again, sir.")
+            for command in closed:
+                self.ui.notice(f"[junk] closed: {command}")
 
     def _open_mic(self):
         """Open the microphone and load the speech model, or fall back to typing."""
@@ -133,7 +157,12 @@ class Session:
         """Yes/no for one command. Used by Permission as its input_fn."""
         self.ui.status("waiting for your answer")
         self._say("Okay?")
-        return self.ui.ask_answer(prompt, self._listen_arg(self.cfg.stt_listen_timeout))
+        answer = self.ui.ask_answer(prompt, self._listen_arg(self.cfg.stt_listen_timeout))
+        if answer is None and self._heard_junk():
+            # An invented answer is just an unclear one: say so, and let the permission
+            # flow treat it as a denial (denying is the safe direction).
+            self._say(self.cfg.junk_reply)
+        return answer
 
     def _listen_arg(self, timeout):
         """The callable a ui uses to record one utterance, or None when there is no mic."""

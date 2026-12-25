@@ -1,8 +1,10 @@
 """Decide whether a command needs permission, and ask for it.
 
-Read-only commands (ls, cat, grep, git status, ...) run without asking. Anything that
-might change files or the system asks first. Phase 1 asks with typed yes/no; later
-phases pass a different `input_fn` (voice or a dialog button) without changing this logic.
+Two kinds of command run without asking: read-only ones (ls, cat, grep, git status, ...)
+and launch-only ones that just open a window (konsole, steam, okular, flatpak run <app>).
+Anything that might change files or the system asks first. Phase 1 asks with typed yes/no;
+later phases pass a different `input_fn` (voice or a dialog button) without changing this
+logic.
 """
 
 import os
@@ -32,6 +34,15 @@ GIT_READ_ONLY = {
 FIND_DANGEROUS = {
     "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls",
 }
+
+# `konsole` only opens a window. `konsole -e <program>` would run any program without
+# asking first, which is the one thing this flow exists to prevent, so that still asks.
+KONSOLE_RUNS_PROGRAM = "-e"
+
+# `flatpak run <app>` just opens an app, but `flatpak install/update/remove` changes the
+# system, and extra options can run something inside the sandbox (`--command=sh`). So only
+# the exact shape `flatpak run <app-id>` is auto; anything else asks.
+FLATPAK_APP_ID = re.compile(r"[A-Za-z0-9_.\-]+")
 
 
 class Permission:
@@ -77,7 +88,7 @@ class Permission:
     def _print_command(self, command, auto):
         """Default display: write the command to the terminal."""
         if auto:
-            print(f"\nCommand: {command}  (read-only, running without asking)")
+            print(f"\nCommand: {command}  (running without asking)")
         else:
             print(f"\nCommand: {command}")
 
@@ -90,6 +101,12 @@ class Permission:
             return len(tokens) > 1 and tokens[1] in GIT_READ_ONLY
         if name == "find":
             return not any(t in FIND_DANGEROUS for t in tokens)
+        if name == "konsole":
+            return KONSOLE_RUNS_PROGRAM not in tokens
+        if name == "flatpak":
+            # Exactly `flatpak run <app-id>`, nothing else.
+            return (len(tokens) == 3 and tokens[1] == "run"
+                    and FLATPAK_APP_ID.fullmatch(tokens[2]) is not None)
         return True
 
     def _read(self, prompt):
